@@ -1,4 +1,4 @@
-# FeedbackHub Deployment Guide
+# FeedbackHub Deployment Guide (Render + Vercel)
 
 This project has four deployable parts:
 
@@ -7,18 +7,18 @@ This project has four deployable parts:
 - Admin backend: `admin/backend`
 - Admin frontend: `admin/frontend`
 
-Both backend services use the same PostgreSQL database and the same Cloudinary account. The admin backend reads environment variables from `backend/.env` in local development, so keep the shared backend configuration there.
+Both backend services use the same PostgreSQL database and the same Cloudinary account.
 
-## 1. Required Services
+## 1. Accounts and services
 
-- Node.js 18 or newer
-- PostgreSQL database, for example Neon
-- Cloudinary account for image and PDF uploads
-- A hosting provider for Node services and static frontends, for example Render, Railway, Fly.io, Vercel, Netlify, or Cloudflare Pages
+- Render (for the two Node backends)
+- Vercel (for the two Vite frontends)
+- PostgreSQL (Neon or Render Postgres)
+- Cloudinary
 
-## 2. Environment Variables
+## 2. Environment variables
 
-Set these on the public backend service:
+Public backend (Render service):
 
 ```env
 NODE_ENV=production
@@ -27,20 +27,14 @@ CLOUDINARY_CLOUD_NAME=your_cloud_name
 CLOUDINARY_API_KEY=your_cloudinary_api_key
 CLOUDINARY_API_SECRET=your_cloudinary_api_secret
 PORT=5000
-FRONTEND_URL=https://your-public-frontend.example.com
-ADMIN_FRONTEND_URL=https://your-admin-frontend.example.com
+FRONTEND_URL=https://your-public-frontend.vercel.app
+ADMIN_FRONTEND_URL=https://your-admin-frontend.vercel.app
 ADMIN_ACCESS_KEY=choose-a-long-private-admin-key
 API_RATE_LIMIT_MAX=300
 ADMIN_RATE_LIMIT_MAX=1000
 ```
 
-Set these on the public frontend service:
-
-```env
-VITE_API_URL=https://your-public-backend.example.com/api
-```
-
-Set these on the admin backend service:
+Admin backend (Render service):
 
 ```env
 NODE_ENV=production
@@ -49,21 +43,27 @@ CLOUDINARY_CLOUD_NAME=your_cloud_name
 CLOUDINARY_API_KEY=your_cloudinary_api_key
 CLOUDINARY_API_SECRET=your_cloudinary_api_secret
 ADMIN_PORT=5001
-ADMIN_FRONTEND_URL=https://your-admin-frontend.example.com
+ADMIN_FRONTEND_URL=https://your-admin-frontend.vercel.app
 ADMIN_ACCESS_KEY=choose-a-long-private-admin-key
 ADMIN_RATE_LIMIT_MAX=1000
 ```
 
-Set these on the admin frontend service:
+Public frontend (Vercel project):
 
 ```env
-VITE_ADMIN_API_URL=https://your-admin-backend.example.com/api
-VITE_FEEDBACK_URL=https://your-public-frontend.example.com
+VITE_API_URL=https://your-public-backend.onrender.com/api
 ```
 
-## 3. Database Setup
+Admin frontend (Vercel project):
 
-Run this once from the `backend` folder after `DATABASE_URL` is configured:
+```env
+VITE_ADMIN_API_URL=https://your-admin-backend.onrender.com/api
+VITE_FEEDBACK_URL=https://your-public-frontend.vercel.app
+```
+
+## 3. Database setup (one time)
+
+From the `backend` folder locally after `DATABASE_URL` is ready:
 
 ```bash
 npm install
@@ -71,61 +71,64 @@ npm run db:generate
 npm run db:push
 ```
 
-For production, prefer a managed PostgreSQL database with automatic backups enabled.
-
-## 4. Build Commands
-
-Public backend:
+If you want sample data:
 
 ```bash
-cd backend
-npm install
-npm run db:generate
-npm start
+npm run db:seed
 ```
 
-Public frontend:
+## 4. Deploy the public backend to Render
 
-```bash
-cd frontend
-npm install
-npm run build
-```
+1. Push the repo to GitHub.
+2. In Render, create a new Web Service.
+3. Connect your GitHub repo.
+4. Set Root Directory to `backend`.
+5. Build Command: `npm install && npm run db:generate`.
+6. Start Command: `npm start`.
+7. Set the environment variables from Section 2 (public backend).
+8. Deploy and note the Render URL (you will use it in Vercel).
 
-Publish the generated `frontend/dist` folder as a static site.
+## 5. Deploy the admin backend to Render
 
-Admin backend:
+1. Create another Web Service in Render.
+2. Connect the same repo.
+3. Set Root Directory to `admin/backend`.
+4. Build Command: `npm install`.
+5. Start Command: `npm start`.
+6. Set the environment variables from Section 2 (admin backend).
+7. Deploy and note the Render URL.
 
-```bash
-cd admin/backend
-npm install
-npm start
-```
+## 6. Deploy the public frontend to Vercel
 
-Admin frontend:
+1. In Vercel, create a new Project from the GitHub repo.
+2. Set Root Directory to `frontend`.
+3. Framework preset: Vite.
+4. Build Command: `npm run build`.
+5. Output Directory: `dist`.
+6. Set `VITE_API_URL` to your public backend Render URL + `/api`.
+7. Deploy.
 
-```bash
-cd admin/frontend
-npm install
-npm run build
-```
+## 7. Deploy the admin frontend to Vercel
 
-Publish the generated `admin/frontend/dist` folder as a static site.
+1. Create another Vercel Project from the same repo.
+2. Set Root Directory to `admin/frontend`.
+3. Framework preset: Vite.
+4. Build Command: `npm run build`.
+5. Output Directory: `dist`.
+6. Set `VITE_ADMIN_API_URL` to your admin backend Render URL + `/api`.
+7. Set `VITE_FEEDBACK_URL` to your public frontend Vercel URL.
+8. Deploy.
 
-## 5. Live Sync Behavior
+## 8. Post-deploy checks
 
-The public feed refreshes automatically every 10 seconds while the tab is active.
+- Open `https://your-public-backend.onrender.com/api/health`.
+- Open `https://your-admin-backend.onrender.com/api/health`.
+- Submit feedback from the public site and verify it appears in the admin site.
+- Upload an image or PDF and confirm Cloudinary receives it.
 
-The admin dashboard refreshes feedback every 3 seconds and session/stat data every 15 seconds while the tab is active. This keeps newly submitted feedback, admin edits, deletes, and helpful counts visible without a manual browser refresh.
-
-## 6. Production Checklist
+## 9. Production checklist
 
 - Use HTTPS for all four URLs.
-- Set `ADMIN_ACCESS_KEY` to a long random value and keep it private.
-- Put the public frontend URL in `FRONTEND_URL`.
-- Put the admin frontend URL in `ADMIN_FRONTEND_URL`.
-- Put the deployed API URLs in `VITE_API_URL` and `VITE_ADMIN_API_URL` before building the frontends.
-- Run `npm run build` in both frontend folders before release.
-- Run `npm run db:generate` and `npm run db:push` from `backend` during initial deployment.
-- Confirm `/api/health` works on both backend services.
-- Confirm Cloudinary uploads work for images and PDFs.
+- Keep `ADMIN_ACCESS_KEY` private and long.
+- Verify `FRONTEND_URL` and `ADMIN_FRONTEND_URL` match the deployed frontends.
+- Confirm both frontends are built with the correct API URLs.
